@@ -23,13 +23,23 @@
           <h2>Escanea para jugar</h2>
           <img id="qr" class="qr" alt="Código QR">
           <p id="url" class="url"></p>
+          <div class="percent">
+            <span>Canciones en juego</span>
+            <div id="percentBtns" class="segmented">
+              <button data-percent="30">30%</button>
+              <button data-percent="60">60%</button>
+              <button data-percent="100">100%</button>
+            </div>
+            <span id="percentHint" class="hint"></span>
+          </div>
           <button id="startBtn" class="big" disabled>Iniciar partida</button>
           <p id="startHint" class="hint"></p>
+          <button id="finishBtn" class="red hidden">Finalizar partida</button>
         </div>
 
         <div class="card center hidden" id="roundPanel">
           <h2>Ronda en curso</h2>
-          <p class="count"><b id="playedCount">0</b> canciones sonadas</p>
+          <p class="count"><b id="playedCount">0</b> de <span id="songCount">0</span> canciones sonadas</p>
           <div id="indicator" class="indicator"></div>
           <p id="lineInfo" class="hint"></p>
           <button id="pauseBtn" class="big">Pausar música</button>

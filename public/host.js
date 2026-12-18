@@ -49,9 +49,15 @@ function render() {
     ? 'No hay suficientes canciones (mínimo 18).'
     : bettors ? `${bettors} jugador(es) con apuesta` : 'Esperando a que algún jugador apueste.';
 
+  document.querySelectorAll('#percentBtns button').forEach((b) => {
+    b.classList.toggle('active', Number(b.dataset.percent) === s.settings.songPercent);
+  });
+  $('percentHint').textContent = `${s.roundSongCount} de ${s.poolSize} canciones`;
+  $('finishBtn').classList.toggle('hidden', s.phase !== 'lobby' || !s.roundsPlayed);
+
   if (playing) renderRound(s.round);
   if (!settingsLoaded) {
-    for (const [k, v] of Object.entries(s.settings)) $('settingsForm').elements[k].value = v;
+    for (const k of ['bet', 'initialBalance', 'audioSeconds', 'pauseSeconds']) $('settingsForm').elements[k].value = s.settings[k];
     settingsLoaded = true;
   }
   renderOverlay(s);
@@ -59,6 +65,7 @@ function render() {
 
 function renderRound(r) {
   $('playedCount').textContent = r.playedCount;
+  $('songCount').textContent = r.songCount;
   let html;
   if (state.claim) html = '⏸ Reclamación pendiente';
   else if (r.noSongs && !r.playing) html = '⏹ No quedan canciones';
@@ -120,6 +127,14 @@ $('startBtn').onclick = () => {
   socket.emit('start');
 };
 $('pauseBtn').onclick = () => socket.emit('togglePause');
+$('percentBtns').onclick = (e) => {
+  if (e.target.dataset.percent) socket.emit('songPercent', { percent: Number(e.target.dataset.percent) });
+};
+$('finishBtn').onclick = () => {
+  if (confirm('¿Finalizar la partida? Se devolverán las apuestas pendientes, se proclamará al ganador y se reiniciará todo.')) {
+    socket.emit('finish');
+  }
+};
 
 $('overlay').onclick = (e) => {
   const { act, id } = e.target.dataset;

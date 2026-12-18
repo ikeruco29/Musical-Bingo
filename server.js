@@ -26,9 +26,6 @@ if (previewsMissing) {
   }
   console.log(`Canciones con audio en el pool: ${pool.length}`);
 }
-const poolLabels = pool.map((s) => s.label);
-const poolSet = new Set(poolLabels);
-
 function lanIp() {
   for (const list of Object.values(os.networkInterfaces())) {
     for (const i of list || []) {
@@ -40,18 +37,21 @@ function lanIp() {
 const playUrl = `http://${lanIp()}:${PORT}/play`;
 
 // ---------- Estado ----------
-const settings = { bet: 10, initialBalance: 100, audioSeconds: 10, pauseSeconds: 3 };
-let players, pot, phase, round, result, finalWinners, finalTimer, claimSeq = 0;
+const settings = { bet: 10, initialBalance: 100, audioSeconds: 10, pauseSeconds: 3, songPercent: 100 };
+const SONG_PERCENTS = [30, 60, 100];
+const roundSongCount = () => Math.min(pool.length, Math.max(18, Math.round(pool.length * settings.songPercent / 100)));
+let players, pot, phase, round, result, finalWinners, finalTimer, roundsPlayed, claimSeq = 0;
 
 function resetState() {
   clearTimeout(finalTimer);
   if (round) clearTimeout(round.timer);
-  players = new Map(); // id -> { id, name, balance, bet }
+  players = new Map(); // id -> { id, name, balance, bet } (bet = cantidad apostada, 0 si no ha apostado)
   pot = 0;
   phase = 'lobby'; // lobby | playing | ended | final
   round = null;
   result = null;
   finalWinners = null;
+  roundsPlayed = 0;
 }
 resetState();
 
@@ -68,10 +68,11 @@ function hostState() {
   const r = round;
   const c = r && r.claims[0];
   return {
-    phase, pot, settings, previewsMissing, poolSize: pool.length,
-    players: [...players.values()].map((p) => ({ name: p.name, balance: p.balance, bet: p.bet })),
+    phase, pot, settings, previewsMissing, poolSize: pool.length, roundsPlayed,
+    roundSongCount: roundSongCount(),
+    players: [...players.values()].map((p) => ({ name: p.name, balance: p.balance, bet: !!p.bet })),
     round: r && {
-      playedCount: r.played.length, playing: !!r.current, musicPaused: r.musicPaused,
+      playedCount: r.played.length, songCount: r.songs.length, playing: !!r.current, musicPaused: r.musicPaused,
       noSongs: r.noSongs, lineWinner: r.lineWinner ? r.lineWinner.name : null,
     },
     claim: phase === 'playing' && c ? {
@@ -85,8 +86,8 @@ function hostState() {
 function playerState(p) {
   const inRound = phase === 'playing' && round.participants.has(p.id);
   return {
-    phase, name: p.name, balance: p.balance, bet: p.bet, betAmount: settings.bet,
-    inRound, roundId: inRound ? round.id : null, pool: inRound ? poolLabels : null,
+    phase, name: p.name, balance: p.balance, bet: !!p.bet, betAmount: settings.bet,
+    inRound, roundId: inRound ? round.id : null, pool: inRound ? round.labels : null,
     lineWinner: round && round.lineWinner ? round.lineWinner.name : null,
     claimPending: !!round && round.claims.length > 0,
     myClaim: !!round && round.claims.some((c) => c.playerId === p.id),
@@ -106,7 +107,7 @@ const halted = () => round.musicPaused || round.claims.length > 0;
 function nextSong() {
   round.timer = null;
   if (phase !== 'playing' || halted() || round.current) return;
-  const left = pool.filter((s) => !round.played.includes(s.label) && !round.failed.has(s.label));
+  const left = round.songs.filter((s) => !round.played.includes(s.label) && !round.failed.has(s.label));
   if (!left.length) {
     round.noSongs = true;
     return sendHost();
@@ -150,8 +151,22 @@ function endRound(claim) {
   result = { winner: claim.name, lineWinner: round.lineWinner ? round.lineWinner.name : null, linePrize, bingoPrize };
   pot = 0;
   phase = 'ended';
-  for (const p of players.values()) p.bet = false;
+  for (const p of players.values()) p.bet = 0;
   broadcast();
+}
+
+// Devuelve las apuestas pendientes, proclama al de mayor saldo y reinicia a los 10 s.
+function finishGame() {
+  for (const p of players.values()) {
+    p.balance += p.bet;
+    p.bet = 0;
+  }
+  pot = 0;
+  const max = Math.max(...[...players.values()].map((p) => p.balance));
+  finalWinners = [...players.values()].filter((p) => p.balance === max).map((p) => ({ name: p.name, balance: p.balance }));
+  phase = 'final';
+  broadcast();
+  finalTimer = setTimeout(fullReset, 10000);
 }
 
 // ---------- Eventos ----------
@@ -194,12 +209,19 @@ io.on('connection', (socket) => {
   socket.on('start', host(() => {
     const bettors = [...players.values()].filter((p) => p.bet);
     if (phase !== 'lobby' || !bettors.length || pool.length < 18) return;
+    const songs = pool.slice();
+    for (let i = songs.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [songs[i], songs[j]] = [songs[j], songs[i]];
+    }
+    songs.length = roundSongCount();
     round = {
       id: crypto.randomUUID().slice(0, 8), participants: new Set(bettors.map((p) => p.id)),
-      played: [], failed: new Set(), current: null, token: 0, timer: null,
+      songs, labels: songs.map((s) => s.label), played: [], failed: new Set(), current: null, token: 0, timer: null,
       musicPaused: false, noSongs: false, lineWinner: null, claims: [],
     };
     phase = 'playing';
+    roundsPlayed++;
     broadcast();
     nextSong();
   }));
@@ -255,12 +277,17 @@ io.on('connection', (socket) => {
   }));
 
   socket.on('proclaim', host(() => {
-    if (phase !== 'ended') return;
-    const max = Math.max(...[...players.values()].map((p) => p.balance));
-    finalWinners = [...players.values()].filter((p) => p.balance === max).map((p) => ({ name: p.name, balance: p.balance }));
-    phase = 'final';
+    if (phase === 'ended') finishGame();
+  }));
+
+  socket.on('finish', host(() => {
+    if (phase === 'lobby' && roundsPlayed > 0) finishGame();
+  }));
+
+  socket.on('songPercent', host((d) => {
+    if (!d || !SONG_PERCENTS.includes(d.percent)) return;
+    settings.songPercent = d.percent;
     broadcast();
-    finalTimer = setTimeout(fullReset, 10000);
   }));
 
   socket.on('exit', host(() => {
@@ -275,11 +302,11 @@ io.on('connection', (socket) => {
       return reply(cb, { error: 'Ese nombre ya está en uso' });
     }
     if (phase === 'final') return reply(cb, { error: 'La partida está terminando, inténtalo en unos segundos' });
-    const p = { id: crypto.randomUUID(), name, balance: settings.initialBalance, bet: false };
+    const p = { id: crypto.randomUUID(), name, balance: settings.initialBalance, bet: 0 };
     if (phase !== 'playing' && p.balance >= settings.bet) {
       p.balance -= settings.bet;
       pot += settings.bet;
-      p.bet = true;
+      p.bet = settings.bet;
     }
     players.set(p.id, p);
     socket.data.playerId = p.id;
@@ -302,7 +329,7 @@ io.on('connection', (socket) => {
     if (!p || p.bet || (phase !== 'lobby' && phase !== 'ended') || p.balance < settings.bet) return;
     p.balance -= settings.bet;
     pot += settings.bet;
-    p.bet = true;
+    p.bet = settings.bet;
     broadcast();
   });
 
@@ -312,7 +339,7 @@ io.on('connection', (socket) => {
     const n = d.type === 'line' ? 6 : d.type === 'bingo' ? 18 : 0;
     const songs = d.songs;
     if (!n || !Array.isArray(songs) || songs.length !== n || new Set(songs).size !== n ||
-        !songs.every((s) => typeof s === 'string' && poolSet.has(s))) return reply(cb, { error: true });
+        !songs.every((s) => typeof s === 'string' && round.labels.includes(s))) return reply(cb, { error: true });
     if (round.claims.some((c) => c.playerId === p.id)) return reply(cb, { error: true });
     if (d.type === 'line' && round.lineWinner) return reply(cb, { discarded: true });
     round.claims.push({ id: ++claimSeq, playerId: p.id, name: p.name, type: d.type, songs });
