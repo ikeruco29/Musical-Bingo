@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bingo musical</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="player">
+  <section id="join" class="join hidden">
+    <h1>🎵 Bingo musical</h1>
+    <form id="joinForm">
+      <input id="name" maxlength="20" placeholder="Tu nombre" autocomplete="off" required>
+      <button class="big">Entrar</button>
+    </form>
+    <p id="joinError" class="error"></p>
+  </section>
+
+  <section id="game" class="hidden">
+    <header class="pbar">
+      <span id="pName" class="pname"></span>
+      <span id="pBalance" class="pbalance"></span>
+      <span id="pStatus" class="pstatus"></span>
+    </header>
+    <div id="msg" class="msg hidden"></div>
+    <div id="board" class="board hidden"></div>
+    <div id="panel" class="panel"></div>
+  </section>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/player.js"></script>
+</body>
+</html>

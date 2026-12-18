@@ -1,0 +1,24 @@
+# Dependencias (se reinstalan con npm install)
+node_modules/
+
+# Logs
+npm-debug.log*
+*.log
+
+# Variables de entorno
+.env
+.env.*
+
+# Ajustes locales del editor y de Claude Code
+.vscode/
+.idea/
+.claude/settings.local.json
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# previews.json se sube a propósito: así no hay que volver a buscar los audios (~9 min) al clonar.
+# Si prefieres no subirlo, quita el # de la línea siguiente:
+# previews.json
