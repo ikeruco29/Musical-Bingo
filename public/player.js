@@ -111,13 +111,14 @@ function render() {
     renderBoard();
   }
   $('board').classList.toggle('hidden', !s.inRound);
+  renderCallBtn();
 
   let msg = '';
   if (s.inRound) {
     if (s.myClaim) msg = 'Reclamación enviada, esperando al anfitrión…';
     else if (s.claimPending) msg = 'Ronda pausada: el anfitrión está revisando una reclamación';
     else if (s.lineWinner) msg = `Línea cantada por ${s.lineWinner}. ¡A por el bingo!`;
-    else msg = 'Toca una canción para tacharla; vuelve a tocarla si te has equivocado';
+    else msg = 'Toca una canción para tacharla (otra vez para desmarcarla) y pulsa ¡LÍNEA! cuando completes una fila';
   }
   $('msg').textContent = msg;
   $('msg').classList.toggle('hidden', !msg);
@@ -158,23 +159,38 @@ $('board').onclick = (e) => {
   card.marks[i] = !card.marks[i]; // un toque marca, otro toque desmarca
   saveCard();
   renderBoard();
-  if (card.marks[i]) checkClaim(i);
 };
 
-function checkClaim(i) {
-  if (card.marks.every(Boolean)) return sendClaim('bingo', card.songs);
-  if (state.lineWinner) return;
-  const start = Math.floor(i / 6) * 6;
-  if (card.marks.slice(start, start + 6).every(Boolean)) sendClaim('line', card.songs.slice(start, start + 6));
+// Botón bajo el cartón: "¡LÍNEA!" hasta que alguien la gane; después, "¡BINGO!" para todos.
+function renderCallBtn() {
+  const s = state;
+  const btn = $('callBtn');
+  btn.classList.toggle('hidden', !s.inRound);
+  btn.textContent = s.lineWinner ? '¡BINGO!' : '¡LÍNEA!';
+  btn.disabled = s.claimPending || claimSending;
 }
+
+$('callBtn').onclick = () => {
+  if (!state || !state.inRound || state.claimPending || claimSending || !card) return;
+  if (state.lineWinner) {
+    if (!card.marks.every(Boolean)) return toast('Aún no tienes las 18 canciones tachadas');
+    return sendClaim('bingo', card.songs);
+  }
+  for (let start = 0; start < 18; start += 6) {
+    if (card.marks.slice(start, start + 6).every(Boolean)) return sendClaim('line', card.songs.slice(start, start + 6));
+  }
+  toast('Aún no tienes ninguna fila completa');
+};
 
 function sendClaim(type, songs) {
   card.snapshot = card.marks.slice();
   saveCard();
   claimSending = true;
+  renderCallBtn();
   socket.emit('claim', { type, songs }, (res) => {
     claimSending = false;
     if (res && res.discarded) toast('La línea ya ha sido cantada');
+    renderCallBtn();
   });
 }
 
