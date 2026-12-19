@@ -117,7 +117,7 @@ function render() {
     if (s.myClaim) msg = 'Reclamación enviada, esperando al anfitrión…';
     else if (s.claimPending) msg = 'Ronda pausada: el anfitrión está revisando una reclamación';
     else if (s.lineWinner) msg = `Línea cantada por ${s.lineWinner}. ¡A por el bingo!`;
-    else msg = 'Toca una canción cuando suene para tacharla';
+    else msg = 'Toca una canción para tacharla; vuelve a tocarla si te has equivocado';
   }
   $('msg').textContent = msg;
   $('msg').classList.toggle('hidden', !msg);
@@ -155,12 +155,10 @@ $('board').onclick = (e) => {
   const cell = e.target.closest('.cell');
   if (!cell || !state || !state.inRound || state.claimPending || claimSending) return;
   const i = Number(cell.dataset.i);
-  if (card.marks[i]) return;
-  if (!confirm(`¿Tachar ${card.songs[i]}?`)) return;
-  card.marks[i] = true;
+  card.marks[i] = !card.marks[i]; // un toque marca, otro toque desmarca
   saveCard();
   renderBoard();
-  checkClaim(i);
+  if (card.marks[i]) checkClaim(i);
 };
 
 function checkClaim(i) {
